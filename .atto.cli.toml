@@ -1,0 +1,12 @@
+schema_version = "1"
+[package]
+name = "atto-test"
+version = "0.1.0"
+kind = "cli"
+description = "AttoLang test harness and evidence reporting"
+license = "UNLICENSED"
+[package.repository]
+vcs = "git"
+url = "https://github.com/atto-lang/atto-test.rs"
+[cli]
+name = "atto-test"

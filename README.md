@@ -1,12 +1,12 @@
 > **AI agent instructions (organization-wide):** Before working on code, issues, or pull requests, read and follow the [organization `AGENTS.md`](https://github.com/atto-lang/.github/blob/main/AGENTS.md), including its **merge-first stealth-development policy**. Honor any repository-local `AGENTS.md`, explicit holds, and GitHub-enforced rules.
 
-# atto-test.cli
+# atto-test.rs
 
 Command-line testing tools and execution harnesses for AttoLang programs.
 
 ## Naming migration and language authority
 
-This repository is maintained at [atto-lang/atto-test.cli](https://github.com/atto-lang/atto-test.cli); use `https://github.com/atto-lang/atto-test.cli.git` for Git remotes and canonical `.atto` source examples. The normative language contract is [atto-spec](https://github.com/atto-lang/atto-spec), with executable guest evidence tracked by [atto-platform-conformance](https://github.com/atto-lang/atto-platform-conformance). Follow current ownership, borrowing, effects, actor, and syntax rules there; do not infer implemented features from a README or unexecuted CI.
+This repository is maintained at [atto-lang/atto-test.rs](https://github.com/atto-lang/atto-test.rs); use `https://github.com/atto-lang/atto-test.rs.git` for Git remotes and canonical `.atto` source examples. The normative language contract is [atto-spec](https://github.com/atto-lang/atto-spec), with executable guest evidence tracked by [atto-platform-conformance](https://github.com/atto-lang/atto-platform-conformance). Follow current ownership, borrowing, effects, actor, and syntax rules there; do not infer implemented features from a README or unexecuted CI.
 
 ## Purpose
 
@@ -57,3 +57,7 @@ The historical predecessor was `ores-truffle-oreslang/oreslang-test.cli`. This r
 Native test CLI, assertion semantics, test receipts and runner integration belong here; fabricated guest execution evidence does not. [atto-lang](https://github.com/atto-lang) owns language, tooling and portable libraries; [atto-co](https://github.com/atto-co) separately governs commercial deployment, tenant infrastructure, identity, registry and billing. Any further original-ID transfer or managed-product carve-out requires separate owner authorization. This document authorizes no direct legacy-org transfer to atto-co.
 
 Before an actual transfer, coordinate through [migration issue #26](https://github.com/ores-truffle-oreslang/.github/issues/26) and authorized source/target administrators and independent security reviewers. Inventory repository numeric ID, exact head/tree, history, visibility, access, rulesets, open PRs, releases, packages, CI/runners, secrets, deploy keys, apps, webhooks, Pages, consumers and rollback ownership. Never mirror private source without authorization. Verify unchanged ID/history/tree and restored controls after transfer, then execute exact-head tests before changing consumer references. Zero-step CI is NOT_EXECUTED; host-only and source-free tests are not compiled guest evidence.
+
+## CLI crate layout
+
+All Rust library files now live under `src/` and entry points under `cli/src/`. The root package retains its historical four binary targets and locked integration tests. The standalone CLI workspace shares the library and preserves its four invocation modes; the root lockfile is retained and the candidate standalone lockfile derives from it. Shell launchers, Python tools and fixtures are unchanged. The CLI descriptor is inventory, not release admission.
