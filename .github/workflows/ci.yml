@@ -80,3 +80,8 @@ jobs:
           cargo run --locked --quiet --bin oreslang -- test --root . --race --logical --model tests/models/atomic-update.json --max-schedules 1
           code=$?
           test "$code" -eq 2
+
+      - name: Standalone CLI and aliases
+        run: cargo test --manifest-path cli/Cargo.toml --locked --all-targets
+      - name: Standalone CLI build
+        run: cargo build --manifest-path cli/Cargo.toml --locked --bins
