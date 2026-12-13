@@ -87,3 +87,9 @@ Repository identity lookup confirms 14 distinct repositories, not aliases:
 java, llvm, wasm, forge, net, cranelift, rs, js, hdl, realtime, atto, rust, wasmtime and mini. In particular rs and rust have different repository IDs; wasm and wasmtime also differ. Do not silently inherit one adapter's qualification for another. All fourteen remain NOT_EXECUTED for the deterministic guest profile until independent runtime evidence is available.
 
 Replay PR #5 now proposes typed logical IDs (actor, generation, operation), strict canonical enabled sets, exact logical time and sticky divergence. A successful choice check is a proposal only; bind it to a serialized runtime decision boundary and require actual execution/observation evidence before reporting replay success. If dispatch is subsequently denied, stop the replay rather than retry or report a successful prefix. Runtime implementation and guest conformance remain outstanding.
+
+### Guest witness bridge and capability-aware admission
+
+Java #3718 emits an experimental source/fixture-bound repeated failure receipt, and atto-replay.rs #6 independently validates its metadata. Neither receipt validation nor deterministic assertion reproduction establishes scheduler replay. Require independently verified executed guest, exact identity, trusted evidence, reached property, complete replay and matching trace; a reproduced failed assertion remains FAIL. Atto Mini's actor profile is explicitly UNSUPPORTED by design (actor-free native compiler), with non-actor property testing tracked separately. Other fourteen-repository inventory entries retain their actual qualification state; do not infer support from this model.
+
+Run `node formal/replay-evidence-admission.mjs`: 256 combinations of eight boolean evidence facts, one admissible pass and seven detected mutation controls. This finite policy model is not a production receipt verifier or runtime proof.
