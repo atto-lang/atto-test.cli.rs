@@ -80,3 +80,10 @@ Run `node formal/property-mailbox-timer-model.mjs`. The model bounds the mailbox
 ### Backend admission matrix
 
 Adapter inventory: java, llvm, wasm, forge, net, cranelift, rs, js, hdl, realtime and atto. Initial status for each is NOT_EXECUTED for this contract. Capability discovery must distinguish unsupported operations from not-executed tests. Cross-backend parity needs independent execution, not identical host models. Keep real multicore tests and target-specific constraints separate. Select the first backend based on verified adapter readiness; no new backend support is claimed.
+
+### Expanded backend inventory
+
+Repository identity lookup confirms 14 distinct repositories, not aliases:
+java, llvm, wasm, forge, net, cranelift, rs, js, hdl, realtime, atto, rust, wasmtime and mini. In particular rs and rust have different repository IDs; wasm and wasmtime also differ. Do not silently inherit one adapter's qualification for another. All fourteen remain NOT_EXECUTED for the deterministic guest profile until independent runtime evidence is available.
+
+Replay PR #5 now proposes typed logical IDs (actor, generation, operation), strict canonical enabled sets, exact logical time and sticky divergence. A successful choice check is a proposal only; bind it to a serialized runtime decision boundary and require actual execution/observation evidence before reporting replay success. If dispatch is subsequently denied, stop the replay rather than retry or report a successful prefix. Runtime implementation and guest conformance remain outstanding.
