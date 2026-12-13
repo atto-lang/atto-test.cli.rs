@@ -1,0 +1,68 @@
+# Draft: deterministic simulation and reproducible testing
+
+Status: design proposal; no new CLI or guest-runtime support is claimed. The language specification and backend conformance suite remain authoritative.
+
+## Scope and ownership
+
+- atto-test.rs owns discovery, campaign orchestration, budgets, outcome classification and evidence collection. Reuse the existing Rust logical host model, seed/fuzz machinery, native launcher and receipt gate; do not create another CLI.
+- atto-replay.rs owns the versioned replay artifact and first-divergence semantics. Coordinate with replay PR #5 (incremental cursor) and #4 (bounded first difference).
+- Compiler/runtime adapters own legal scheduling choices, actor state, explicit suspension, generation/lifecycle checks and actual guest execution. The test harness cannot authorize a runtime action.
+- Volucro is an optional environment provider for reproducible machines, virtual time, storage and network scenarios once capabilities are verified. Antithesis is an optional independent whole-system provider, not a dependency of the language or a substitute for backend tests.
+
+## Proposed CLI (not implemented)
+
+```sh
+atto test --deterministic --seed 424242
+atto test --deterministic --explore --runs 1000
+atto test --deterministic --backend llvm --seed 7
+atto replay failure.atto-replay
+```
+
+Reserve syntax pending CLI-spec review; do not silently accept unsupported flags. Seed is not a replay artifact. A run must report seed algorithm/version, exact build and adapter identities, declared capabilities, scenario and explicit budgets.
+
+## Runtime adapter contract
+
+A test step receives a canonical ordered set of stable logical choice IDs from the runtime (no address, host thread ID or hash iteration order). It selects a legal choice, executes one runtime-defined transition, and records resulting semantic observations. Eligibility and effect rules remain enforced by the runtime. Explicit suspension remains visible; deterministic mode must not change ownership, actor/supervisor multithreading semantics or hide suspension.
+
+Adapter controls only declared sources of nondeterminism: logical dispatch, timer expiry, mailbox admission/delivery, cancellation, supervised failure, test-scoped random streams and modeled external completions. Unknown or uncontrolled inputs yield INCONCLUSIVE, not PASS. Virtual time advances monotonically; a timer may fire only when eligible. Real I/O is not silently substituted for virtual I/O.
+
+Replay consumes the recorded choices and checks the enabled set and observations at each transition. Missing, extra or illegal choices or divergent outputs fail closed. Do not continue with a fresh random choice when replay diverges.
+
+## Campaign, exploration and evidence
+
+1. Establish identity of the exact guest build, backend, runtime, fixture, configuration and adapter.
+2. Run a bounded seeded baseline and retain actual outcome/trace.
+3. Explore legal alternate schedules with bounded transitions, runs, time, trace bytes and memory; report exhaustion as incomplete, not proof. Initial branching replays prefixes rather than assuming VM snapshot support.
+4. When a property fails, persist the artifact via the replay contract, rerun exact compatible build, and optionally minimize by removing choices only if the same property witness reproduces.
+5. Compare canonical semantic events across supported backends with the same scenario/choice schedule. Classify unsupported choices/features explicitly; raw native addresses, instructions and wall time are not semantic parity.
+6. Retain existing receipts with distinct host-model, guest-run, external-system evidence and NOT_EXECUTED classifications. No source-free canary proves guest behavior.
+
+Outcome vocabulary: PASS (scoped executed assertions), FAIL (observed assertion or divergence), UNSUPPORTED (declared capability missing), INCONCLUSIVE (timeout, budget, uncontrolled input or invalid evidence), NOT_EXECUTED (no guest ran). All except PASS block a required case. A failure must not be erased by a successful rerun.
+
+## Initial acceptance matrix
+
+| Case | Required witness |
+| --- | --- |
+| Two runnable actors, same seed | same enabled sets, choices and semantic trace on same compatible build |
+| Alternative legal choices | both reachable orderings explored; no illegal dispatch |
+| Actor completion vs cancellation | exactly one terminal outcome under each modeled legal ordering |
+| Mailbox close vs admission | no admission after close linearization; accepted messages accounted for |
+| Supervisor notice | panic/control notification obeys spec; actor cannot intercept own panic |
+| Equal-time timers | documented stable logical choice IDs; no backwards virtual time |
+| Truncated/mismatched replay | first divergence; non-pass |
+| Missing adapter, skipped guest, exhausted budget | explicit non-pass classification |
+| Two backends with declared common capabilities | comparable trace or precise divergence/unsupported |
+| Real multicore stress | independent from serialized simulation; no race-freedom claim |
+
+## Formal work and staged delivery
+
+P0: review shared event/choice vocabulary; define a finite model of mailbox close/admission and cancellation/completion; enumerate bounded states with mutation witnesses. Translate counterexamples into replayable test scenarios.
+P1: implement one actual compiler/runtime adapter; require a real compiled guest and negative fixtures. Integrate with existing logical-model and receipt APIs without claiming the host model drives guest execution.
+P2: add additional backends and differential conformance. Evaluate Volucro provider capability negotiation and isolated test environments; no hypervisor implementation prerequisite.
+P3: evaluate Antithesis externally, compare bug yield and replay reliability, and keep real multicore and weak-memory tests.
+
+Formal model results must state bounds and assumptions and never be reported as production proofs without a refinement argument.
+
+## Overlap and readiness
+
+Existing atto-test #17 covers migration runner/measurement, #11 native CLI migration, #9 race and fuzz foundations; legacy oreslang-test.cli #30 covers seed replay starvation and blocked-task events. This draft adds a separate campaign/runtime-adapter contract, not duplicate implementations. Coordinate with those branches before code integration. Existing input limits, permission gates, and evidence rules are not relaxed. No private-source transfer, guest tests or runtime changes in this draft.
