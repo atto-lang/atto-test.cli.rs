@@ -31,6 +31,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch pin 2026-10-21
         with:
           components: rustfmt, clippy
+      - name: Bounded property and mutation reference model (host only)
+        if: runner.os == 'Linux'
+        run: node formal/property-mailbox-timer-model.mjs
+      - name: Bounded replay evidence admission (host only)
+        if: runner.os == 'Linux'
+        run: node formal/replay-evidence-admission.mjs
+      - name: Bounded reactive disposal model (host only)
+        if: runner.os == 'Linux'
+        run: node formal/reactive-disposal-model.mjs
       - name: Rust unit and integration tests
         run: cargo test --locked
       - name: Build both Rust entrypoints
@@ -71,3 +80,8 @@ jobs:
           cargo run --locked --quiet --bin oreslang -- test --root . --race --logical --model tests/models/atomic-update.json --max-schedules 1
           code=$?
           test "$code" -eq 2
+
+      - name: Standalone CLI and aliases
+        run: cargo test --manifest-path cli/Cargo.toml --locked --all-targets
+      - name: Standalone CLI build
+        run: cargo build --manifest-path cli/Cargo.toml --locked --bins
