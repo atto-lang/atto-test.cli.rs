@@ -15,22 +15,22 @@ libc = "0.2"
 
 [[bin]]
 name = "oreslang"
-path = "rust/bin/oreslang.rs"
+path = "cli/src/bin/oreslang.rs"
 
 [[bin]]
 name = "oreslang-test"
-path = "rust/bin/oreslang-test.rs"
+path = "cli/src/bin/oreslang-test.rs"
 
 [[bin]]
 name = "atto"
-path = "rust/bin/atto.rs"
+path = "cli/src/bin/atto.rs"
 
 [[bin]]
 name = "atto-test"
-path = "rust/bin/atto-test.rs"
+path = "cli/src/main.rs"
 
 [lib]
-path = "rust/lib.rs"
+path = "src/lib.rs"
 
 # Workspace style requires explicit returns in named functions.
 [lints.clippy]

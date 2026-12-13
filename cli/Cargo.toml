@@ -1,1 +1,28 @@
+[package]
+name = "atto-test-cli"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+default-run = "atto-test"
 
+[workspace]
+
+[dependencies]
+oreslang-test = { path = ".." }
+
+[[bin]]
+name = "atto-test"
+path = "src/main.rs"
+
+[[bin]]
+name = "atto"
+path = "src/bin/atto.rs"
+
+[[bin]]
+name = "oreslang"
+path = "src/bin/oreslang.rs"
+
+[[bin]]
+name = "oreslang-test"
+path = "src/bin/oreslang-test.rs"
