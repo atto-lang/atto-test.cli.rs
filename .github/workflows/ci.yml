@@ -34,6 +34,9 @@ jobs:
       - name: Bounded property and mutation reference model (host only)
         if: runner.os == 'Linux'
         run: node formal/property-mailbox-timer-model.mjs
+      - name: Bounded replay evidence admission (host only)
+        if: runner.os == 'Linux'
+        run: node formal/replay-evidence-admission.mjs
       - name: Rust unit and integration tests
         run: cargo test --locked
       - name: Build both Rust entrypoints
