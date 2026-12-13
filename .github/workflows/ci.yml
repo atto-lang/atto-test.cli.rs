@@ -37,6 +37,9 @@ jobs:
       - name: Bounded replay evidence admission (host only)
         if: runner.os == 'Linux'
         run: node formal/replay-evidence-admission.mjs
+      - name: Bounded reactive disposal model (host only)
+        if: runner.os == 'Linux'
+        run: node formal/reactive-disposal-model.mjs
       - name: Rust unit and integration tests
         run: cargo test --locked
       - name: Build both Rust entrypoints
