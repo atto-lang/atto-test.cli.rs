@@ -93,3 +93,84 @@ function campaign(){
   return {scope:"finite host reference model only",states:seen.size,legalEdges:edges,deniedEdges:denied,seeds:4096,witnesses};
 }
 console.log(JSON.stringify(campaign(), null, 2));
+
+function scalarShrinkCampaign() {
+  // MODEL_ONLY: pure, total, deterministic failure classifier. The initial
+  // failure is independently established; budget counts every candidate call.
+  const rank = x => x < 0n ? -x : x;
+  function shrink(start, classify, budget, mutant = "") {
+    if (!Number.isSafeInteger(budget) || budget < 0 || budget > 64)
+      throw new Error("invalid candidate budget");
+    const identity = classify(start);
+    if (identity === "pass") throw new Error("initial witness must fail");
+    let value = start, evaluations = 0;
+    const trace = [];
+    outer: while (value !== 0n) {
+      const candidates = [...new Set([0n, value / 2n, value + (value < 0n ? 1n : -1n)])];
+      let changed = false;
+      for (const candidate of candidates) {
+        if (rank(candidate) >= rank(value)) continue;
+        if (evaluations >= budget) break outer;
+        const result = classify(candidate);
+        const accepted = mutant === "any-failure" ? result !== "pass" :
+          mutant === "accept-pass" ? true : result === identity;
+        trace.push([value.toString(), candidate.toString(), result, accepted]);
+        if (mutant !== "accepted-only-budget" || accepted) evaluations++;
+        if (accepted) { value = candidate; changed = true; break; }
+      }
+      if (!changed) break;
+    }
+    return {value: value.toString(), identity, evaluations, trace};
+  }
+  const assert = (ok, label) => { if (!ok) throw new Error(label); };
+  function validate(start, classify, budget, report) {
+    let current = start;
+    assert(report.identity !== "pass" && report.identity === classify(start), "initial identity");
+    assert(report.trace.length === report.evaluations && report.evaluations <= budget, "every candidate charged");
+    for (const [from, candidate, result, accepted] of report.trace) {
+      const next = BigInt(candidate);
+      assert(BigInt(from) === current && rank(next) < rank(current), "strict rank descent");
+      assert(result === classify(next), "classification");
+      assert(accepted === (result === report.identity), "same failure only");
+      if (accepted) current = next;
+    }
+    assert(BigInt(report.value) === current && classify(current) === report.identity, "final witness");
+  }
+  const domain = [-3n,-2n,-1n,0n,1n,2n,3n], outcomes = ["pass","failure-a","failure-b"];
+  let cases = 0, candidateEvaluations = 0;
+  for (let assignment = 0; assignment < 3 ** domain.length; assignment++) {
+    let digits = assignment;
+    const classes = domain.map(() => {const c=outcomes[digits%3];digits=Math.floor(digits/3);return c;});
+    const classify = x => {const i=domain.indexOf(x);assert(i>=0,"outside bounded domain");return classes[i];};
+    for (const start of domain) {
+      if (classify(start) === "pass") continue;
+      for (let budget=0;budget<=8;budget++) {
+        const result=shrink(start,classify,budget);
+        validate(start,classify,budget,result);
+        assert(JSON.stringify(result)===JSON.stringify(shrink(start,classify,budget)), "deterministic trace");
+        cases++;candidateEvaluations+=result.evaluations;
+      }
+    }
+  }
+  const extrema=[-(1n<<63n), (1n<<63n)-1n];
+  for (const start of extrema) {
+    const classify=x=>x===start?"failure-a":"pass";
+    validate(start,classify,3,shrink(start,classify,3));
+    const allFail=()=> "failure-a";
+    const r=shrink(start,allFail,1);
+    validate(start,allFail,1,r);
+    assert(r.value==="0","extreme shrink");
+  }
+  const witnesses=[];
+  for (const [mutant,classify,budget] of [
+    ["any-failure", x=>x===4n?"failure-a":x===0n?"failure-b":"pass",1],
+    ["accept-pass", x=>x===4n?"failure-a":"pass",1],
+    ["accepted-only-budget", x=>x===4n?"failure-a":"pass",1]
+  ]) {
+    let detected=false;
+    try { validate(4n,classify,budget,shrink(4n,classify,budget,mutant)); } catch(e) {detected=true;witnesses.push({mutant,violation:e.message});}
+    assert(detected,"undetected mutant: "+mutant);
+  }
+  return {scope:"MODEL_ONLY: scalar shrinking, pure total classifier",domain:"-3..3",assignments:3**domain.length,cases,candidateEvaluations,extrema:extrema.map(String),mutants:witnesses};
+}
+console.log(JSON.stringify(scalarShrinkCampaign(), null, 2));
