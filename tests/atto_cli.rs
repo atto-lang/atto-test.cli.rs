@@ -48,6 +48,49 @@ fn guest(root: &Path, name: &str, body: &str) -> std::path::PathBuf {
 }
 
 #[cfg(unix)]
+#[test]
+fn fuzz_mutates_after_initial_corpus_and_replays_the_same_seed() {
+    let root = tempfile::tempdir().unwrap();
+    let target = guest(
+        root.path(),
+        "capture",
+        r#"#!/bin/sh
+od -An -tx1 | tr -d ' \n' >> inputs
+printf '\n' >> inputs
+"#,
+    );
+    fs::write(
+        root.path().join("atto-test.toml"),
+        format!("[fuzz]\ncommand=['{}']\nmax_bytes=8\n", target.display()),
+    )
+    .unwrap();
+    let mut previous = None;
+    for _ in 0..2 {
+        fs::write(root.path().join("inputs"), "").unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_atto"))
+            .args(["test", "--fuzz", "--cases", "20", "--seed", "7", "--root"])
+            .arg(root.path())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        let inputs = fs::read_to_string(root.path().join("inputs")).unwrap();
+        assert_eq!(inputs.lines().count(), 20);
+        let distinct: std::collections::BTreeSet<_> = inputs.lines().collect();
+        assert!(
+            distinct.len() > 3,
+            "only replayed initial corpus: {inputs:?}"
+        );
+        if let Some(prior) = previous {
+            assert_eq!(
+                inputs, prior,
+                "seed must reproduce the complete input sequence"
+            );
+        }
+        previous = Some(inputs);
+    }
+}
+
+#[cfg(unix)]
 fn native(root: &Path, compiler: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_atto-test"))
         .arg("--root")
