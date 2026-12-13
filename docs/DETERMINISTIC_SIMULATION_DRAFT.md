@@ -66,3 +66,17 @@ Formal model results must state bounds and assumptions and never be reported as 
 ## Overlap and readiness
 
 Existing atto-test #17 covers migration runner/measurement, #11 native CLI migration, #9 race and fuzz foundations; legacy oreslang-test.cli #30 covers seed replay starvation and blocked-task events. This draft adds a separate campaign/runtime-adapter contract, not duplicate implementations. Coordinate with those branches before code integration. Existing input limits, permission gates, and evidence rules are not relaxed. No private-source transfer, guest tests or runtime changes in this draft.
+
+## Property-based testing profile
+
+Generate values, initial states, legal runtime actions and schedules independently, following Proptest and Hypothesis state-machine testing. Record generator version, stable property ID, seed, generated inputs and actual choice stream. Persist original and minimized witnesses. Accept a shrink only if fresh compatible execution reproduces the same property ID and failure class; rejected preconditions, timeout and unrelated failures do not count. Bound generation, shrinking and retained evidence separately. Track property encounters and required reachability witnesses; an assertion never reached cannot certify a required property. Add metamorphic and differential properties with independent oracles.
+
+References: https://proptest-rs.github.io/proptest/proptest/state-machine.html ; https://hypothesis.readthedocs.io/en/latest/stateful.html ; https://antithesis.com/docs/resources/property_based_testing/
+
+### Executable host reference model
+
+Run `node formal/property-mailbox-timer-model.mjs`. The model bounds the mailbox to two unique messages and virtual time to 0..2, with one terminal timer outcome. It enumerates 154 reachable states, 379 legal transitions and 699 denied transitions; 4,096 deterministic generated cases check repeatability and invariants. Four deliberate mutants produce minimized counterexamples: close/send, duplicate delivery, early fire, cancel/cancel. This is a serialized abstract model, not Rust or guest-runtime evidence, and not proof of memory-order correctness.
+
+### Backend admission matrix
+
+Adapter inventory: java, llvm, wasm, forge, net, cranelift, rs, js, hdl, realtime and atto. Initial status for each is NOT_EXECUTED for this contract. Capability discovery must distinguish unsupported operations from not-executed tests. Cross-backend parity needs independent execution, not identical host models. Keep real multicore tests and target-specific constraints separate. Select the first backend based on verified adapter readiness; no new backend support is claimed.
