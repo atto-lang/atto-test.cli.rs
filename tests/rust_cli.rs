@@ -72,7 +72,7 @@ fn check_fails_closed_without_real_parser() {
 }
 
 #[test]
-fn syntax_only_compiler_receipt_must_bind_source_hash() {
+fn check_rejects_untrusted_project_local_compiler_even_with_matching_receipt() {
     let dir = tempfile::tempdir().unwrap();
     write(&dir.path().join("unit.ores"), "fnc test() {}");
     write(
@@ -84,27 +84,24 @@ echo "ORES_CHECK|PASS|sha256=$digest|phase=syntax-only"
     );
     write(
         &dir.path().join("oreslang-test.toml"),
-        r#"[check]
-command=["sh","check.sh"]
-"#,
+        "[check]\ncommand=[\"sh\",\"check.sh\"]\n",
     );
-    assert_eq!(code(&invoke(dir.path(), &["--check", "unit.ores"])), 0);
+    // A project-local script must never certify syntax, regardless of receipt.
+    let result = invoke(dir.path(), &["--check", "unit.ores"]);
+    assert_eq!(code(&result), 2);
     write(
-        &dir.path().join("check.sh"),
-        "#!/bin/sh\necho 'ORES_CHECK|PASS|sha256=forged|phase=syntax-only'\n",
+        &dir.path().join("oreslang-test.toml"),
+        "[check]\ncommand=[\"/bin/sh\"]\n",
     );
-    assert_eq!(code(&invoke(dir.path(), &["--check", "unit.ores"])), 2);
-    write(&dir.path().join("check.sh"), "#!/bin/sh\nexit 1\n");
-    assert_eq!(code(&invoke(dir.path(), &["--check", "unit.ores"])), 1);
+    // An absolute unpinned shell is still not an independently trusted parser.
+    let result = invoke(dir.path(), &["--check", "unit.ores"]);
+    assert_eq!(code(&result), 2);
 }
 
 #[test]
 fn fuzz_success_and_missing_command() {
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(
-        code(&invoke(dir.path(), &["--fuzz", "--cases", "3"])),
-        2
-    );
+    assert_eq!(code(&invoke(dir.path(), &["--fuzz", "--cases", "3"])), 2);
     write(
         &dir.path().join("pass.sh"),
         "#!/bin/sh\ncat >/dev/null\nexit 0\n",
@@ -120,6 +117,27 @@ fn fuzz_success_and_missing_command() {
         )),
         0
     );
+}
+
+#[test]
+fn fuzz_rejects_oversized_and_non_file_corpus_entries() {
+    let project = tempfile::tempdir().unwrap();
+    let corpus = project.path().join("corpus");
+    fs::create_dir_all(&corpus).unwrap();
+    write(
+        &project.path().join("oreslang-test.toml"),
+        "[fuzz]\ncommand=[\"sh\",\"-c\",\"cat >/dev/null\"]\ncorpus=\"corpus\"\nmax_bytes=4\n",
+    );
+    fs::write(corpus.join("too-large.bin"), b"12345").unwrap();
+    let result = invoke(project.path(), &["--fuzz", "--cases", "1"]);
+    assert_eq!(code(&result), 2);
+    assert!(String::from_utf8_lossy(&result.stderr).contains("exceeds max_bytes"));
+
+    fs::remove_file(corpus.join("too-large.bin")).unwrap();
+    fs::create_dir(corpus.join("nested")).unwrap();
+    let result = invoke(project.path(), &["--fuzz", "--cases", "1"]);
+    assert_eq!(code(&result), 2);
+    assert!(String::from_utf8_lossy(&result.stderr).contains("not a regular file"));
 }
 
 #[test]
@@ -144,10 +162,7 @@ fn deadlock_lock_order_cycle_is_failure() {
         r#"{{"op":"end","run_id":"fixture","events":{}}}"#,
         ops.len()
     ));
-    write(
-        &dir.path().join("events.jsonl"),
-        &(rows.join("\n") + "\n"),
-    );
+    write(&dir.path().join("events.jsonl"), &(rows.join("\n") + "\n"));
     assert_eq!(
         code(&invoke(
             dir.path(),
@@ -199,7 +214,7 @@ echo "ORES_TEST|SUMMARY|total=1|passed=1|failed=0|skipped=0|filtered=0"
 exit 0
 "#,
     );
-    let manifest = format!("[native]\nfiles=[\"tests/test_orphan.ores\"]\n");
+    let manifest = String::from("[native]\nfiles=[\"tests/test_orphan.ores\"]\n");
     write(&dir.path().join("oreslang-test.toml"), &manifest);
     let output = Command::new(binary())
         .arg("--root")
@@ -258,13 +273,55 @@ fn config_symlink_cannot_be_used_to_influence_runner() {
     let project = tempfile::tempdir().unwrap();
     let outside = tempfile::NamedTempFile::new().unwrap();
     fs::write(outside.path(), "[fuzz]\ncommand=[\"sh\"]\n").unwrap();
-    symlink(
-        outside.path(),
-        project.path().join("oreslang-test.toml"),
-    )
-    .unwrap();
+    symlink(outside.path(), project.path().join("oreslang-test.toml")).unwrap();
     assert_eq!(
         code(&invoke(project.path(), &["--fuzz", "--cases", "1"])),
         2
     );
+}
+
+#[test]
+fn native_summary_integer_overflow_fails_without_panicking() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir_all(dir.path().join("tests")).unwrap();
+    write(&dir.path().join("tests/test_counts.ores"), &format!(
+        "echo 'ORES_TEST|PASS|suite/case|'\necho 'ORES_TEST|SUMMARY|total=1|passed={}|failed={}|skipped=1|filtered=0'\n",
+        usize::MAX,
+        usize::MAX
+    ));
+    write(
+        &dir.path().join("oreslang-test.toml"),
+        "[native]\nfiles=[\"tests/test_counts.ores\"]\n",
+    );
+    let output = Command::new(binary())
+        .arg("--root")
+        .arg(dir.path())
+        .env("ORESLANG_BIN", "sh")
+        .output()
+        .unwrap();
+    assert_eq!(
+        code(&output),
+        1,
+        "malformed child test counts must fail, not panic: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn logical_model_rejects_nested_and_top_level_duplicate_json_keys() {
+    let project = tempfile::tempdir().unwrap();
+    let cases = [
+        r#"{"initial":{"counter":0,"counter":1},"expected":{"counter":1},"actors":[]}"#,
+        r#"{"initial":{"counter":0},"initial":{"counter":1},"expected":{"counter":1},"actors":[]}"#,
+    ];
+    for document in cases {
+        write(&project.path().join("model.json"), document);
+        let output = invoke(project.path(), &["--model-check", "--model", "model.json"]);
+        assert_eq!(code(&output), 2);
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("duplicate JSON property"),
+            "unexpected validation error: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
