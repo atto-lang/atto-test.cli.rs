@@ -61,3 +61,15 @@ Before an actual transfer, coordinate through [migration issue #26](https://gith
 ## CLI crate layout
 
 All Rust library files now live under `src/` and entry points under `cli/src/`. The root package retains its historical four binary targets and locked integration tests. The standalone CLI workspace shares the library and preserves its four invocation modes; the root lockfile is retained and the candidate standalone lockfile derives from it. Shell launchers, Python tools and fixtures are unchanged. The CLI descriptor is inventory, not release admission.
+
+## CLI contract
+
+Intended command: `atto test`; v1 records an external harness and legacy alias. Keep fuzz and race testing within `atto test --fuzz` and `atto test --race`; support must be demonstrated per backend, not inferred from the spelling. Unsupported operations must not succeed as no-ops. Preserve fixture, exit, report and guest evidence contracts during Rust CLI migration. The canonical repository is `atto-test.rs`; older `.cli` names are historical compatibility references.
+
+### Specification and qualification
+
+Candidate v1 sources: [commands](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/commands-v1.md), [dispatch](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/dispatch-v1.md), [manifest/distribution](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/cli-manifest-v1.md), [Rust repository layout](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/repository-layout-v1.md), [conformance](https://github.com/atto-lang/atto-cli-spec.md/blob/35de2dfed406db2ad4b74a78ce99ae7b6ff81362/spec/conformance-v1.md). These are contract requirements, not release evidence. The component owns its parser; generic dispatch preserves native arguments and structured stdout. Managed installation requires a reviewed exact-version catalog, verified artifacts and qualified direct/launcher operation tests; layout/help alone is not qualification. Record unsupported and not-executed cases explicitly.
+
+### Detailed arguments and options
+
+The merged [repository-local command reference](docs/CLI_REFERENCE.md) (PR #21) records source-observed arguments, options, and remaining qualification gaps. Keep it synchronized with the [central recovered command reference](https://github.com/atto-lang/atto-cli-spec.md/pull/6). Neither documentation nor layout alone establishes release or launcher qualification; do not independently redefine flag semantics.
