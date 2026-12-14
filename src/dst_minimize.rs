@@ -129,9 +129,11 @@ mod tests {
     #[test]
     fn generated_monotone_witnesses_are_one_minimal() {
         let input = choices(8);
-        for mask in 0..256 {
+        for mask in 0u16..256 {
             let execute = |s: &[Choice]| {
-                let present = s.iter().fold(0, |bits, c| bits | (1 << (c.operation - 1)));
+                let present = s
+                    .iter()
+                    .fold(0u16, |bits, c| bits | (1u16 << (c.operation - 1)));
                 if present & mask == mask {
                     return Observation::VerifiedFailure(W);
                 }
@@ -153,7 +155,7 @@ mod tests {
     fn unrelated_failure_cannot_replace_witness() {
         let input = choices(2);
         let r = minimize(&input, W, 16, |s| {
-            if s == input {
+            if s == input.as_slice() {
                 return Observation::VerifiedFailure(W);
             }
             return Observation::VerifiedFailure(FailureWitness {
@@ -170,7 +172,7 @@ mod tests {
     fn inconclusive_deletion_prevents_minimality_claim() {
         let input = choices(2);
         let r = minimize(&input, W, 16, |s| {
-            if s == input {
+            if s == input.as_slice() {
                 return Observation::VerifiedFailure(W);
             }
             return Observation::Inconclusive;
