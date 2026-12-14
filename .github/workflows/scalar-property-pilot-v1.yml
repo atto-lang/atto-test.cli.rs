@@ -1,0 +1,31 @@
+name: Rust scalar property reference (HOST_ONLY)
+on:
+  pull_request:
+    paths:
+      - 'formal/scalar-property-pilot-v1.rs'
+      - '.github/workflows/scalar-property-pilot-v1.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'formal/scalar-property-pilot-v1.rs'
+      - '.github/workflows/scalar-property-pilot-v1.yml'
+permissions:
+  contents: read
+jobs:
+  host-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Exact revision, compile and execute standalone Rust tests
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          rustc --version
+          rustc --edition=2021 --test -D warnings formal/scalar-property-pilot-v1.rs -o "$RUNNER_TEMP/scalar-property"
+          "$RUNNER_TEMP/scalar-property" --nocapture
