@@ -1,0 +1,29 @@
+name: DST failure minimizer (HOST_ONLY)
+on:
+  pull_request:
+    paths:
+      - 'src/dst_minimize.rs'
+      - 'src/lib.rs'
+      - '.github/workflows/dst-minimizer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Exact source and standalone Rust tests
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          for opt in 0 2; do
+            rustc --edition=2021 --test -D warnings -C opt-level=$opt -C overflow-checks=yes src/dst_minimize.rs -o "$RUNNER_TEMP/minimize"
+            "$RUNNER_TEMP/minimize" --nocapture
+          done
