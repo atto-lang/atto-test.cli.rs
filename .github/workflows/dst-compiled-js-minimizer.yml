@@ -1,0 +1,35 @@
+name: DST actual compiled JS minimizer (GUEST_SUBSET)
+on:
+  pull_request:
+    paths:
+      - 'src/dst_minimize.rs'
+      - 'qualification/dst_compiled_js_minimizer.rs'
+      - '.github/workflows/dst-compiled-js-minimizer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: atto-lang/atto-source.js
+          ref: 733b2de4bcf5225451a76e56ecb6a7c023741771
+          path: pinned-js
+          persist-credentials: false
+      - name: Run actual compiled guest minimizer
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$(git -C pinned-js rev-parse HEAD)" = 733b2de4bcf5225451a76e56ecb6a7c023741771
+          export ATTO_DST_TEST_JS_ORACLE="$PWD/pinned-js/tests/dst-compiled-actor-oracle-v1.mjs"
+          rustc --edition=2021 --test -C overflow-checks=yes -C opt-level=2 qualification/dst_compiled_js_minimizer.rs -o "$RUNNER_TEMP/minimize"
+          timeout 120s "$RUNNER_TEMP/minimize" --nocapture
