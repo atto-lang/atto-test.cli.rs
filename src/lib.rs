@@ -1,5 +1,6 @@
 mod audit;
 mod deadlock;
+pub mod dst_minimize;
 pub mod effects;
 #[cfg(unix)]
 mod fs_secure;
