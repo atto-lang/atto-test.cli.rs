@@ -11,6 +11,7 @@ pub struct Report {
     pub active: usize,
 }
 struct Subscriber {
+    source: String,
     mode: String,
     requested: u32,
     terminal: bool,
@@ -81,6 +82,7 @@ pub fn analyze(events: &[Value]) -> Result<Report> {
             subs.insert(
                 id.into(),
                 Subscriber {
+                    source: source.into(),
                     mode: mode.into(),
                     requested: 0,
                     terminal: false,
@@ -93,6 +95,12 @@ pub fn analyze(events: &[Value]) -> Result<Report> {
         if op == "dispose" {
             if state.disposed || !state.terminal {
                 return Err("duplicate disposal or no terminal cause".into());
+            }
+            let owners = sources
+                .get_mut(&state.source)
+                .ok_or("missing source ownership record")?;
+            if !owners.remove(id) {
+                return Err("missing subscriber ownership claim".into());
             }
             state.disposed = true;
             continue;
@@ -151,5 +159,29 @@ mod tests {
             serde_json::json!({"op":"next","subscription":"a","payload":1}),
         ];
         assert!(analyze(&events).is_err());
+    }
+
+    #[test]
+    fn hot_source_rejects_overlap_until_disposal() {
+        let mut events = vec![
+            serde_json::json!({"op":"subscribe","subscription":"first","source":"hot","mode":"hot_single"}),
+            serde_json::json!({"op":"complete","subscription":"first"}),
+        ];
+        let second = serde_json::json!({"op":"subscribe","subscription":"second","source":"hot","mode":"hot_single"});
+        events.push(second.clone());
+        assert!(analyze(&events).is_err());
+        events.pop();
+        events.push(serde_json::json!({"op":"dispose","subscription":"first"}));
+        events.push(second);
+        events.push(serde_json::json!({"op":"request","subscription":"second","count":1}));
+        events.push(serde_json::json!({"op":"next","subscription":"second","payload":42}));
+        events.push(serde_json::json!({"op":"complete","subscription":"second"}));
+        events.push(serde_json::json!({"op":"dispose","subscription":"second"}));
+        let report = analyze(&events).unwrap();
+        assert_eq!(report.events, events.len());
+        assert_eq!(report.subscriptions, 2);
+        assert_eq!(report.next, 1);
+        assert_eq!(report.terminals, 2);
+        assert_eq!(report.active, 0);
     }
 }

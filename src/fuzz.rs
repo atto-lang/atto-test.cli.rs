@@ -43,8 +43,8 @@ pub fn fuzz(root: &Path, cfg: &toml::Value, seed: u64, cases: usize, timeout: f6
         }
         let mut paths = Vec::new();
         for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
-            if paths.len() >= 4096 {
-                return Err("fuzz corpus exceeds 4096 entries".into());
+            if paths.len() >= 512 {
+                return Err("fuzz corpus exceeds 512 entries".into());
             }
             paths.push(entry.map_err(|e| e.to_string())?.path());
         }
@@ -76,8 +76,8 @@ pub fn fuzz(root: &Path, cfg: &toml::Value, seed: u64, cases: usize, timeout: f6
             total_bytes = total_bytes
                 .checked_add(input.len())
                 .ok_or("corpus byte-size overflow")?;
-            if total_bytes > 16_777_216 {
-                return Err("fuzz corpus exceeds 16 MiB".into());
+            if total_bytes > 4 * 1024 * 1024 {
+                return Err("fuzz corpus exceeds 4 MiB aggregate input".into());
             }
             corpus.push(input);
         }
@@ -181,4 +181,73 @@ pub fn fuzz(root: &Path, cfg: &toml::Value, seed: u64, cases: usize, timeout: f6
     }
     println!("FUZZ PASS cases={cases} seed={seed} (tested inputs only; no coverage claim)");
     Ok(0)
+}
+
+#[cfg(test)]
+mod corpus_limit_tests {
+    use super::*;
+
+    fn config() -> toml::Value {
+        r#"[fuzz]
+command=["unavailable-fuzz-command-for-preflight"]
+corpus="corpus"
+max_bytes=65536
+"#
+        .parse()
+        .unwrap()
+    }
+
+    fn project() -> tempfile::TempDir {
+        let project = tempfile::tempdir().unwrap();
+        std::fs::create_dir(project.path().join("corpus")).unwrap();
+        project
+    }
+
+    fn rejection(project: &tempfile::TempDir, expected: &str) {
+        let error = fuzz(project.path(), &config(), 1, 1, 1.0).unwrap_err();
+        assert!(error.contains(expected), "{error}");
+    }
+
+    #[test]
+    fn entry_budget_precedes_guest_execution() {
+        let p = project();
+        for n in 0..513 {
+            std::fs::write(p.path().join(format!("corpus/{n:04}.bin")), b"").unwrap();
+        }
+        rejection(&p, "512 entries");
+    }
+
+    #[test]
+    fn aggregate_budget_precedes_guest_execution() {
+        let p = project();
+        let data = vec![0_u8; 65536];
+        for n in 0..65 {
+            std::fs::write(p.path().join(format!("corpus/{n:04}.bin")), &data).unwrap();
+        }
+        rejection(&p, "4 MiB aggregate");
+    }
+
+    #[test]
+    fn oversized_seed_is_rejected() {
+        let p = project();
+        std::fs::write(p.path().join("corpus/large"), vec![0_u8; 65537]).unwrap();
+        rejection(&p, "exceeds max_bytes");
+    }
+
+    #[test]
+    fn non_file_seed_is_rejected() {
+        let p = project();
+        std::fs::create_dir(p.path().join("corpus/nested")).unwrap();
+        rejection(&p, "not a regular file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlink_seed_is_rejected() {
+        let p = project();
+        let target = p.path().join("seed");
+        std::fs::write(&target, b"seed").unwrap();
+        std::os::unix::fs::symlink(target, p.path().join("corpus/link")).unwrap();
+        rejection(&p, "symlinks");
+    }
 }

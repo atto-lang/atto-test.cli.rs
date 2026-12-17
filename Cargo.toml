@@ -30,3 +30,7 @@ walkdir = "2.5"
 lto = true
 codegen-units = 1
 strip = true
+
+# Preserve the explicit-return convention without relaxing other warnings.
+[lints.clippy]
+needless_return = "allow"
