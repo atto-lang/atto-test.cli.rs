@@ -1,7 +1,19 @@
+mod audit;
+mod deadlock;
 pub mod effects;
+#[cfg(target_os = "linux")]
+mod fs_secure;
+mod logical;
+pub mod race_evidence;
+mod race_offline;
+pub mod reactive;
+mod runtime;
 
 use std::ffi::OsString;
-use std::fs::{self, File};
+use std::fs;
+#[cfg(not(target_os = "linux"))]
+use std::fs::File;
+#[cfg(not(target_os = "linux"))]
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
@@ -9,6 +21,7 @@ use std::process::Command;
 const MAX_FILES: usize = 512;
 const MAX_ENTRIES: usize = 20_000;
 
+#[cfg(not(target_os = "linux"))]
 fn read_bounded(path: &Path) -> Result<String, String> {
     let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if !file.metadata().map_err(|e| e.to_string())?.is_file() {
@@ -27,7 +40,20 @@ fn read_bounded(path: &Path) -> Result<String, String> {
             path.display()
         ));
     }
-    return String::from_utf8(bytes).map_err(|_| format!("invalid UTF-8: {}", path.display()));
+    String::from_utf8(bytes).map_err(|_| format!("invalid UTF-8: {}", path.display()))
+}
+
+fn read_bounded_project(root: &Path, relative: &Path) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let bytes = fs_secure::read_project_file(root, relative, effects::MAX_SOURCE)?;
+        return String::from_utf8(bytes)
+            .map_err(|_| format!("invalid UTF-8 project input: {}", relative.display()));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        return read_bounded(&root.join(relative));
+    }
 }
 
 fn source_path(root: &Path, name: &str) -> Result<PathBuf, String> {
@@ -54,6 +80,18 @@ fn source_path(root: &Path, name: &str) -> Result<PathBuf, String> {
     return Ok(current);
 }
 
+#[cfg(target_os = "linux")]
+fn discover(root: &Path) -> Result<Vec<String>, String> {
+    fs_secure::discover_sources(
+        root,
+        &["target", "node_modules"],
+        MAX_ENTRIES,
+        MAX_FILES,
+        64,
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
 fn discover(root: &Path) -> Result<Vec<String>, String> {
     let mut pending = vec![(root.to_path_buf(), 0)];
     let mut paths = Vec::new();
@@ -175,7 +213,7 @@ fn scan(args: &[OsString]) -> Result<(String, i32), String> {
                 return Err("source configuration symlink refused".into());
             }
             Some(
-                read_bounded(&manifest)?
+                read_bounded_project(&root, Path::new("oreslang-test.toml"))?
                     .parse::<toml::Table>()
                     .map_err(|e| format!("invalid TOML: {e}"))?,
             )
@@ -220,7 +258,7 @@ fn scan(args: &[OsString]) -> Result<(String, i32), String> {
         if !seen.insert(path.canonicalize().map_err(|e| e.to_string())?) {
             continue;
         }
-        let source = read_bounded(&path)?;
+        let source = read_bounded_project(&root, Path::new(&name))?;
         source_bytes += source.len();
         if source_bytes > 4 * 1024 * 1024 {
             return Err("aggregate source budget exceeds 4 MiB; narrow --file selection".into());
@@ -266,7 +304,7 @@ fn status(mut command: Command) -> i32 {
     }
 }
 
-/// Public process boundary. Legacy native/race/fuzz engines remain migration debt.
+/// Rust-only public launcher. No legacy Python delegation.
 pub fn run(mut args: Vec<OsString>, core_launcher: bool) -> i32 {
     if core_launcher {
         if args.first().is_some_and(|arg| arg == "test") {
@@ -302,7 +340,21 @@ pub fn run(mut args: Vec<OsString>, core_launcher: bool) -> i32 {
         }
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        println!("usage: oreslang test [--root DIR] [--effects [--effects-strict] [--file SOURCE]...]\n       oreslang test [--fuzz | --race [--logical]] [legacy runner options]\n\n--effects: bounded advisory direct-syntax hints. Effects/call targets remain unknown; no compiler, catch coverage or actor-runtime proof.\nExit 0: advisory scan completed; 1: strict warnings; 2: invalid/inconclusive.\nNative/race/fuzz modes currently delegate to the legacy runner.");
+        println!(
+            r#"usage: oreslang test [--root DIR] [--effects [--effects-strict] [--file SOURCE]...]
+       oreslang test --audit [--audit-file SOURCE] [--fail-on SEVERITY] [--audit-format text|json]
+       oreslang test --security | --anti-patterns
+       oreslang test --fuzz [--fuzz-profile basic|security] [--seed N] [--cases N] [--timeout SECONDS]
+       oreslang test --race --trace OFFLINE.jsonl
+       oreslang test --race --logical --model MODEL.json [--max-schedules N]
+       oreslang test --deadlock --trace OFFLINE.jsonl
+       oreslang test --race --deadlock --trace OFFLINE.jsonl
+
+All current CLI engines are Rust-only; no Python fallback.
+Uninstrumented runtime --race/--deadlock are inconclusive (exit 2).
+--logical is a bounded Rust host model, not a runtime scheduling proof.
+Exit 0: scoped observed pass; 1: finding/failure; 2: invalid/inconclusive."#
+        );
         return 0;
     }
     if args.iter().any(|a| {
@@ -322,12 +374,12 @@ pub fn run(mut args: Vec<OsString>, core_launcher: bool) -> i32 {
             }
         }
     }
-    let legacy = std::env::var_os("ORESLANG_TEST_LEGACY")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("bin/legacy-oreslang-test"));
     // Reject direct and symlinked aliases to this executable and its
     // launch wrappers. This keeps a mistaken legacy override from spawning
     // the same launcher indefinitely.
+    let legacy = std::env::var_os("ORESLANG_TEST_LEGACY")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("bin/legacy-oreslang-test"));
     let target = if legacy.components().count() == 1 {
         std::env::var_os("PATH").and_then(|paths| {
             std::env::split_paths(&paths)
@@ -335,7 +387,7 @@ pub fn run(mut args: Vec<OsString>, core_launcher: bool) -> i32 {
                 .find(|path| path.is_file())
         })
     } else {
-        Some(legacy.clone())
+        Some(legacy)
     };
     let resolved = target.and_then(|path| path.canonicalize().ok());
     let current = std::env::current_exe()
@@ -355,7 +407,24 @@ pub fn run(mut args: Vec<OsString>, core_launcher: bool) -> i32 {
         eprintln!("ORESLANG_TEST_LEGACY resolves to wrapper; recursion refused");
         return 2;
     }
-    let mut command = Command::new(legacy);
-    command.args(args);
-    return status(command);
+    if args.iter().any(|arg| {
+        matches!(
+            arg.to_str(),
+            Some(
+                "--security"
+                    | "--anti-patterns"
+                    | "--audit"
+                    | "--audit-file"
+                    | "--fail-on"
+                    | "--audit-format"
+            )
+        ) || arg.to_str().is_some_and(|s| {
+            s.starts_with("--audit-file=")
+                || s.starts_with("--fail-on=")
+                || s.starts_with("--audit-format=")
+        })
+    }) {
+        return audit::run(&args);
+    }
+    return runtime::run(&args);
 }
